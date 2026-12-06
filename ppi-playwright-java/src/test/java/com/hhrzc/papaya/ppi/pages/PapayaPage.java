@@ -4,38 +4,44 @@ import com.hhrzc.papaya.ppi.annotations.Param;
 import com.hhrzc.papaya.ppi.annotations.Sensor;
 import com.hhrzc.papaya.ppi.annotations.Telemetry;
 import com.hhrzc.papaya.ppi.model.LocatorSupplier;
-import com.hhrzc.papaya.ppi.model.PapayaLocator;
 import com.hhrzc.papaya.ppi.model.PostfixLocator;
 import com.hhrzc.papaya.ppi.playwright.annotations.ByRole;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.AriaRole;
 
 @Telemetry("papaya-page.telemetry")
 public interface PapayaPage {
 
     @Sensor("search-query")
-    PapayaLocator searchQuery();
+    Locator searchQuery();
 
     @Sensor(value = "row-by-index", name = "Row")
-    PapayaLocator rowByIndex(@Param("index") int index);
+    Locator rowByIndex(@Param("index") int index);
 
     @Sensor("submit")
-    PapayaLocator submit();                                 // %dev.submit with stage "dev"
+    Locator submit();                                       // %dev.submit with stage "dev"
 
     @Sensor("$b")
-    PapayaLocator bold();
+    Locator bold();
 
     @ByRole(role = AriaRole.LISTITEM, description = "List item")
-    PapayaLocator items();
+    Locator items();
 
     @ByRole(role = AriaRole.LISTITEM)
-    PapayaLocator item(PostfixLocator postfix);
+    Locator item(PostfixLocator postfix);
 
-    default PapayaLocator row(int index) {
+    /** Returns the locator item(...) already registered: keeps item's entry. */
+    default Locator row(int index) {
         return item(l -> l.nth(index));
     }
 
-    default PapayaLocator firstRow() {
+    default Locator firstRow() {
         return row(0);
+    }
+
+    /** Builds a new child locator: registered by this method's name. */
+    default Locator rowBold(int index) {
+        return row(index).locator("b");
     }
 
     @Sensor("search-query")

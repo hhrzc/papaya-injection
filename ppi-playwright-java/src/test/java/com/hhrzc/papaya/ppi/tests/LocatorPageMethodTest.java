@@ -1,11 +1,9 @@
 package com.hhrzc.papaya.ppi.tests;
 
-import com.hhrzc.papaya.ppi.core.Papaya;
 import com.hhrzc.papaya.ppi.core.PlaywrightHandler;
 import com.hhrzc.papaya.ppi.exceptions.PageMissingException;
 import com.hhrzc.papaya.ppi.exceptions.PageProviderMissingException;
 import com.hhrzc.papaya.ppi.model.LocatorSupplier;
-import com.hhrzc.papaya.ppi.model.PapayaLocator;
 import com.hhrzc.papaya.ppi.pages.PapayaPage;
 import com.hhrzc.papaya.ppi.utils.PpiIgniter;
 import com.microsoft.playwright.Locator;
@@ -19,12 +17,13 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.hhrzc.papaya.ppi.core.PlaywrightPapaya.PAPAYA;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-/** Page methods returning PapayaLocator: built like LocatorSupplier, bound to Papaya.page() at call time. */
-class PapayaLocatorTest {
+/** Page methods returning Locator: built like LocatorSupplier, bound to PAPAYA.page() at call time, registered. */
+class LocatorPageMethodTest {
 
     private PapayaPage papayaPage;
     private Page page;
@@ -34,47 +33,53 @@ class PapayaLocatorTest {
         papayaPage = PpiIgniter.ignite(PapayaPage.class, PlaywrightHandler.class, "dev");
         page = mock(Page.class);
         when(page.locator(anyString())).thenAnswer(i -> mock(Locator.class));
-        Papaya.setPageProvider(() -> page);
+        PAPAYA.setPageProvider(() -> page);
     }
 
     @AfterEach
     void clear() {
-        Papaya.clearPageProvider();
+        PAPAYA.clearPageProvider();
     }
 
     @Test
-    void returnsWrappedLocator_withNameAndSelector() {
-        PapayaLocator locator = papayaPage.searchQuery();
-
-        verify(page).locator("input#search");
-        Assertions.assertEquals("searchQuery", locator.getName());
-        Assertions.assertEquals("input#search", locator.getSelector());
-        Assertions.assertEquals("searchQuery [input#search]", locator.toString());
-    }
-
-    @Test
-    void callsGoToTheRealLocator() {
+    void returnsTheRealLocator_registeredWithNameKeySelector() {
         Locator real = mock(Locator.class);
         when(page.locator("input#search")).thenReturn(real);
 
-        papayaPage.searchQuery().fill("papaya");
+        Locator locator = papayaPage.searchQuery();
 
-        verify(real).fill("papaya");
+        Assertions.assertSame(real, locator);
+        Assertions.assertEquals("searchQuery", PAPAYA.nameOf(locator));
+        Assertions.assertEquals("search-query", PAPAYA.keyOf(locator));
+        Assertions.assertEquals("input#search", PAPAYA.selectorOf(locator));
     }
 
     @Test
     void paramAndSensorName() {
-        PapayaLocator row = papayaPage.rowByIndex(3);
+        Locator row = papayaPage.rowByIndex(3);
 
         verify(page).locator("//li[3]");
-        Assertions.assertEquals("Row", row.getName());
-        Assertions.assertEquals("//li[3]", row.getSelector());
+        Assertions.assertEquals("Row", PAPAYA.nameOf(row));
+        Assertions.assertEquals("row-by-index", PAPAYA.keyOf(row));
+        Assertions.assertEquals("//li[3]", PAPAYA.selectorOf(row));
     }
 
     @Test
     void stageKey() {
-        Assertions.assertEquals("button.dev", papayaPage.submit().getSelector());
+        Locator submit = papayaPage.submit();
+
         verify(page).locator("button.dev");
+        Assertions.assertEquals("submit", PAPAYA.keyOf(submit));
+        Assertions.assertEquals("button.dev", PAPAYA.selectorOf(submit));
+    }
+
+    @Test
+    void literal_hasNoKey() {
+        Locator bold = papayaPage.bold();
+
+        Assertions.assertEquals("bold", PAPAYA.nameOf(bold));
+        Assertions.assertNull(PAPAYA.keyOf(bold));
+        Assertions.assertEquals("b", PAPAYA.selectorOf(bold));
     }
 
     @Test
@@ -84,57 +89,62 @@ class PapayaLocatorTest {
         when(page.getByRole(eq(AriaRole.LISTITEM), any(Page.GetByRoleOptions.class))).thenReturn(all);
         when(all.nth(1)).thenReturn(second);
 
-        PapayaLocator items = papayaPage.items();
-        Assertions.assertEquals("List item", items.getName());
-        Assertions.assertEquals("getByRole(LISTITEM)", items.getSelector());
+        Locator items = papayaPage.items();
+        Assertions.assertSame(all, items);
+        Assertions.assertEquals("List item", PAPAYA.nameOf(items));
+        Assertions.assertNull(PAPAYA.keyOf(items));                    // @ByRole without a name
+        Assertions.assertEquals("getByRole(LISTITEM)", PAPAYA.selectorOf(items));
 
-        PapayaLocator row = papayaPage.row(1);
-        Assertions.assertEquals("getByRole(LISTITEM) -> nth(1)", row.getSelector());
-        row.click();
-        verify(second).click();
+        Locator row = papayaPage.row(1);
+        Assertions.assertSame(second, row);
+        Assertions.assertEquals("getByRole(LISTITEM) -> nth(1)", PAPAYA.selectorOf(row));
     }
 
     @Test
-    void chainedCalls_returnPapayaLocator() {
-        Locator real = mock(Locator.class);
-        Locator child = mock(Locator.class);
-        Locator first = mock(Locator.class);
-        Locator filtered = mock(Locator.class);
-        when(page.locator("input#search")).thenReturn(real);
-        when(real.locator("span")).thenReturn(child);
-        when(child.first()).thenReturn(first);
-        when(first.filter(any(Locator.FilterOptions.class))).thenReturn(filtered);
-
-        PapayaLocator result = papayaPage.searchQuery().locator("span").first()
-                .filter(new Locator.FilterOptions().setHasText("x"));
-
-        Assertions.assertEquals("searchQuery.locator.first.filter", result.getName());
-        Assertions.assertTrue(result.getSelector().startsWith("input#search >> locator(\"span\") >> first() >> filter("),
-                result.getSelector());
-        result.click();
-        verify(filtered).click();
-    }
-
-    @Test
-    void defaultMethod_runsItsBody_andComposes() {
+    void defaultMethod_returningARegisteredLocator_keepsItsEntry() {
         Locator all = mock(Locator.class);
         Locator first = mock(Locator.class);
         when(page.getByRole(eq(AriaRole.LISTITEM), any(Page.GetByRoleOptions.class))).thenReturn(all);
         when(all.nth(0)).thenReturn(first);
 
-        PapayaLocator row = papayaPage.firstRow();
+        Locator row = papayaPage.firstRow();
 
-        Assertions.assertEquals("item", row.getName());
-        Assertions.assertEquals("getByRole(LISTITEM) -> nth(0)", row.getSelector());
-        row.click();
-        verify(first).click();
+        Assertions.assertSame(first, row);
+        Assertions.assertEquals("item", PAPAYA.nameOf(row));          // not "row" / "firstRow"
+        Assertions.assertEquals("getByRole(LISTITEM) -> nth(0)", PAPAYA.selectorOf(row));
+    }
+
+    @Test
+    void defaultMethod_buildingANewLocator_isRegisteredByMethodName() {
+        Locator all = mock(Locator.class);
+        Locator second = mock(Locator.class);
+        Locator bold = mock(Locator.class);
+        when(page.getByRole(eq(AriaRole.LISTITEM), any(Page.GetByRoleOptions.class))).thenReturn(all);
+        when(all.nth(1)).thenReturn(second);
+        when(second.locator("b")).thenReturn(bold);
+
+        Locator result = papayaPage.rowBold(1);
+
+        Assertions.assertSame(bold, result);
+        Assertions.assertEquals("rowBold", PAPAYA.nameOf(result));
+        Assertions.assertNull(PAPAYA.keyOf(result));
+        Assertions.assertEquals(bold.toString(), PAPAYA.selectorOf(result));
+    }
+
+    @Test
+    void unregisteredLocator() {
+        Locator plain = mock(Locator.class);
+
+        Assertions.assertEquals(plain.toString(), PAPAYA.nameOf(plain));
+        Assertions.assertNull(PAPAYA.keyOf(plain));
+        Assertions.assertNull(PAPAYA.selectorOf(plain));
     }
 
     @Test
     void providerIsCalledOnEveryCall() {
         Page other = mock(Page.class);
         AtomicInteger calls = new AtomicInteger();
-        Papaya.setPageProvider(() -> calls.incrementAndGet() == 1 ? page : other);
+        PAPAYA.setPageProvider(() -> calls.incrementAndGet() == 1 ? page : other);
 
         papayaPage.searchQuery();
         papayaPage.searchQuery();
@@ -146,23 +156,24 @@ class PapayaLocatorTest {
 
     @Test
     void noProvider_clearError() {
-        Papaya.clearPageProvider();
+        PAPAYA.clearPageProvider();
         PageProviderMissingException e =
                 Assertions.assertThrows(PageProviderMissingException.class, papayaPage::searchQuery);
-        Assertions.assertTrue(e.getMessage().contains("Papaya.setPageProvider"), e.getMessage());
+        Assertions.assertTrue(e.getMessage().contains("PAPAYA.setPageProvider"), e.getMessage());
     }
 
     @Test
     void providerReturnsNull_clearError() {
-        Papaya.setPageProvider(() -> null);
+        PAPAYA.setPageProvider(() -> null);
         PageMissingException e = Assertions.assertThrows(PageMissingException.class, papayaPage::searchQuery);
         Assertions.assertTrue(e.getMessage().contains("returned null"), e.getMessage());
+        Assertions.assertInstanceOf(IllegalStateException.class, e);
     }
 
     @Test
     void nullProvider_isRejected() {
         PageProviderMissingException e = Assertions.assertThrows(PageProviderMissingException.class,
-                () -> Papaya.setPageProvider(null));
+                () -> PAPAYA.setPageProvider(null));
         Assertions.assertTrue(e.getMessage().contains("clearPageProvider"), e.getMessage());
         papayaPage.searchQuery();                                   // the previous provider is kept
         verify(page).locator("input#search");
@@ -171,7 +182,7 @@ class PapayaLocatorTest {
     @Test
     void twoThreads_getTheirOwnPage() throws InterruptedException {
         ThreadLocal<Page> pages = new ThreadLocal<>();
-        Papaya.setPageProvider(pages::get);
+        PAPAYA.setPageProvider(pages::get);
         Page page1 = mock(Page.class);
         Page page2 = mock(Page.class);
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -191,15 +202,17 @@ class PapayaLocatorTest {
 
     @Test
     void locatorSupplier_unchanged_andDoesNotNeedProvider() {
-        Papaya.clearPageProvider();
+        PAPAYA.clearPageProvider();
         LocatorSupplier supplier = papayaPage.searchQuerySupplier();
         supplier.apply(page);
         verify(page).locator("input#search");
+        Assertions.assertEquals("searchQuerySupplier", supplier.getVariableName());
+        Assertions.assertEquals("input#search", supplier.getSelectorValue());
     }
 
     @Test
     void wrongReturnType_failsFast() {
         IllegalStateException e = Assertions.assertThrows(IllegalStateException.class, papayaPage::wrongReturnType);
-        Assertions.assertTrue(e.getMessage().contains("Expected LocatorSupplier or PapayaLocator"), e.getMessage());
+        Assertions.assertTrue(e.getMessage().contains("Expected LocatorSupplier or Locator"), e.getMessage());
     }
 }

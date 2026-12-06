@@ -319,48 +319,74 @@ makes, so `locator -> locator.nth(1)` becomes `nth(1)` in Playwright, and
 This works for simple call chains. If the postfix contains logic that depends on results
 (for example `count()` or `isDisplayed()`), it is described as `custom`.
 
-## PapayaLocator: a Locator bound to the current page (Playwright, 0.6.0)
+## `Locator` as a return type (Playwright, 0.6.0)
 
-A page method can return `PapayaLocator` instead of `LocatorSupplier`. It is a real Playwright
-`Locator` for the current test's page, so you call Playwright directly — no `.apply(page)`:
+A Playwright page method can return either of two types, and you can mix them in one interface:
+
+| Return type       | What you get                                                   | Page                                   |
+|-------------------|----------------------------------------------------------------|----------------------------------------|
+| `LocatorSupplier` | a supplier: call `.apply(page)` to get the `Locator` (as before) | you pass it                            |
+| `Locator`         | the **real** Playwright `Locator`, ready to use                | taken from `PAPAYA.page()` on each call |
+
+Both are built the same way (`@Sensor`, `@By...`, `@Param`, `PostfixLocator`, stages). A returned `Locator`
+works everywhere Playwright takes a `Locator`: `assertThat(...)`, `locator(...)`, `filter(has/hasNot)`, `and`, `or`, `dragTo`.
 
 ```java
-// once, e.g. in a base test (for parallel tests use a ThreadLocal<Page>: Papaya.setPageProvider(PAGE::get))
-Papaya.setPageProvider(() -> page);
+import static com.hhrzc.papaya.ppi.core.PlaywrightPapaya.PAPAYA;
+
+// once, e.g. in a base test; needed only for methods that return Locator
+PAPAYA.setPageProvider(() -> page);
+// parallel tests: a ThreadLocal<Page>
+PAPAYA.setPageProvider(PAGE::get);
 ```
 
 ```java
-@Telemetry("home-page.telemetry")
+@Telemetry("home-page.telemetry")              // search-query=input#search
 public interface HomePage {
 
     @Sensor("search-query")
-    PapayaLocator searchQuery();
+    Locator searchQuery();
+
+    @Sensor("search-query")
+    LocatorSupplier searchQuerySupplier();      // still supported: searchQuerySupplier().apply(page)
 
     @ByRole(role = AriaRole.LISTITEM)
-    PapayaLocator row(PostfixLocator postfix);
+    Locator row(PostfixLocator postfix);
 
     // default methods run their own body and can compose other page methods
-    default PapayaLocator row(int index) {
+    default Locator row(int index) {
         return row(l -> l.nth(index));
+    }
+
+    default Locator rowLink(int index) {        // a child element of a row
+        return row(index).locator("a");
     }
 }
 ```
 
 ```java
 homePage.searchQuery().fill("papaya");
-homePage.row(0).locator("a").click();
+homePage.rowLink(0).click();
+assertThat(homePage.row(1)).hasText("Papaya");
 
-homePage.searchQuery().getName();      // "searchQuery" (or @Sensor(name) / description)
-homePage.searchQuery().getSelector();  // "input#search" — after {param} and stage resolution
+Locator search = homePage.searchQuery();
+log.info("Fill '{}'", PAPAYA.nameOf(search));  // "searchQuery" (or @Sensor(name) / description)
+PAPAYA.keyOf(search);                          // "search-query" (null for "$literal" values)
+PAPAYA.selectorOf(search);                     // "input#search", after {param} and stage resolution
 ```
 
-- The page is taken from `Papaya.page()` **each time the method is called**. No provider →
-  `PageProviderMissingException`; the provider returns `null` → `PageMissingException`.
-  `setPageProvider(null)` is rejected; use `Papaya.clearPageProvider()` after a test.
-- Chained calls (`first()`, `nth()`, `locator(...)`, `filter(...)`, `getBy...`) return `PapayaLocator` too.
-- A `PapayaLocator` can be passed anywhere Playwright takes a `Locator` (`and`, `or`, `filter(has)`, `dragTo` ...).
-- **Never store a `PapayaLocator` or a `Page` in a field** — call the page method where you need the element.
-- `LocatorSupplier` works as before. Any other return type fails with a clear error.
+- The page is taken from `PAPAYA.page()` **each time the method is called**. No provider →
+  `PageProviderMissingException`; the provider returns `null` → `PageMissingException`
+  (both are `IllegalStateException`s). `setPageProvider(null)` is rejected; use `PAPAYA.clearPageProvider()` after a test.
+- `nameOf` / `keyOf` / `selectorOf` are for logs and reports. Papaya remembers each returned locator
+  (by identity, weakly: the entry disappears when the locator is garbage-collected). A locator
+  Papaya didn't return gives `nameOf` = `toString()` and `keyOf` / `selectorOf` = `null`.
+  Locators you derive yourself (`first()`, `locator(...)`, ...) are new objects and are not registered.
+- A `default` method that returns a `Locator` Papaya doesn't know yet (e.g. `rowLink` above) is registered
+  with its method name; one that just returns another page method's locator (e.g. `row(int)`) keeps that entry.
+- **Never store a `Locator` or a `Page` in a field**: call the page method where you need the element.
+- `LocatorSupplier` works exactly as before and doesn't need a page provider; its name and selector
+  come from `getVariableName()` / `getSelectorValue()`. Any other return type fails with a clear error.
 
 ## Stages (different selectors per environment)
 

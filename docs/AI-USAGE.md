@@ -5,13 +5,15 @@ Use these rules when you write or change page objects and tests that use Papaya 
 ## Setup (once per test run / test class)
 
 ```java
-Papaya.setPageProvider(() -> page);            // single-threaded
-Papaya.setPageProvider(PAGE::get);             // parallel: static ThreadLocal<Page> PAGE
+import static com.hhrzc.papaya.ppi.core.PlaywrightPapaya.PAPAYA;
+
+PAPAYA.setPageProvider(() -> page);            // single-threaded
+PAPAYA.setPageProvider(PAGE::get);             // parallel: static ThreadLocal<Page> PAGE
 ```
 
-`Papaya.page()` calls the provider on every page-method call. Without a provider, page methods that return
-`PapayaLocator` throw `PageProviderMissingException`; if the provider returns `null`, `PageMissingException`.
-`setPageProvider(null)` is rejected: call `Papaya.clearPageProvider()` in teardown instead.
+`PAPAYA.page()` calls the provider on every page-method call. Without a provider, page methods that return
+`Locator` throw `PageProviderMissingException`; if the provider returns `null`, `PageMissingException`.
+`setPageProvider(null)` is rejected: call `PAPAYA.clearPageProvider()` in teardown instead.
 
 ## Page interface
 
@@ -20,19 +22,19 @@ Papaya.setPageProvider(PAGE::get);             // parallel: static ThreadLocal<P
 public interface HomePage {
 
     @Sensor("search-query")
-    PapayaLocator searchQuery();
+    Locator searchQuery();
 
     @Sensor(value = "row-by-index", name = "Row")
-    PapayaLocator rowByIndex(@Param("index") int index);
+    Locator rowByIndex(@Param("index") int index);
 
     @ByRole(role = AriaRole.LISTITEM)
-    PapayaLocator item(PostfixLocator postfix);
+    Locator item(PostfixLocator postfix);
 
-    default PapayaLocator row(int index) {     // default methods run their own body
+    default Locator row(int index) {           // default methods run their own body
         return item(l -> l.nth(index));
     }
 
-    default PapayaLocator rowLink(int index) { // compose child elements
+    default Locator rowLink(int index) {       // compose child elements
         return row(index).locator("a");
     }
 }
@@ -44,17 +46,21 @@ public interface HomePage {
 homePage.searchQuery().fill("papaya");
 homePage.rowLink(0).click();
 assertThat(homePage.row(1)).hasText("Papaya");
+log.info("Click '{}'", PAPAYA.nameOf(homePage.rowLink(0)));
 ```
 
 ## Rules
 
-- Return `PapayaLocator` (bound to `Papaya.page()`) or `LocatorSupplier` (call `.apply(page)` yourself).
+- Return `Locator` (the real Playwright locator for `PAPAYA.page()`) or `LocatorSupplier` (call `.apply(page)` yourself).
   No other return type is allowed.
-- **Never store a `PapayaLocator` or a `Page` in a field.** Call the page method where you need the element;
+- **Never store a `Locator` or a `Page` in a field.** Call the page method where you need the element;
   it resolves the current page each time.
 - Every abstract page method needs exactly one locating annotation (`@Sensor` or one `@By...`).
 - `{param}` placeholders need a matching `@Param("param")` argument (`String` or `int`).
 - At most one `PostfixLocator` argument per method.
-- `getName()` / `getSelector()` are for logs and reports; `getSelector()` is a description, not
-  necessarily a selector you can pass to `page.locator()`.
-- `PapayaLocator` can be passed to `and`, `or`, `locator(Locator)`, `filter(has/hasNot)`, `dragTo`.
+- For logs and reports use `PAPAYA.nameOf(locator)`, `PAPAYA.keyOf(locator)` (telemetry key, `null` for `$literal`)
+  and `PAPAYA.selectorOf(locator)` (a description, not necessarily a selector you can pass to `page.locator()`).
+  They work for locators returned by page methods (also `default` ones); for any other locator `nameOf` is
+  `toString()` and the others are `null`.
+- Returned locators are genuine Playwright locators: use them with `assertThat`, `and`, `or`, `locator(Locator)`,
+  `filter(has/hasNot)`, `dragTo` like any other.

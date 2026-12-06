@@ -8,7 +8,6 @@ import com.hhrzc.papaya.ppi.exceptions.ParamAnnotationMissingException;
 import com.hhrzc.papaya.ppi.exceptions.SelectorMismatchKeyException;
 import com.hhrzc.papaya.ppi.exceptions.UnexpectedParameterException;
 import com.hhrzc.papaya.ppi.model.LocatorSupplier;
-import com.hhrzc.papaya.ppi.model.PapayaLocator;
 import com.hhrzc.papaya.ppi.model.PostfixLocator;
 import com.hhrzc.papaya.ppi.playwright.annotations.ByAltText;
 import com.hhrzc.papaya.ppi.playwright.annotations.ByAttribute;
@@ -32,6 +31,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+
+import static com.hhrzc.papaya.ppi.core.PlaywrightPapaya.PAPAYA;
 
 public class PlaywrightHandler extends AbstractInvocationHandler<Locator, LocatorSupplier, PostfixLocator> {
 
@@ -77,35 +78,31 @@ public class PlaywrightHandler extends AbstractInvocationHandler<Locator, Locato
     }
 
 
+    /**
+     * {@code default} methods run their own body; a {@link Locator} they return is registered by the method name,
+     * unless it is already registered (e.g. it comes straight from another page method).
+     */
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+        Object result = super.invoke(proxy, method, args);
+        if (method.isDefault() && result instanceof Locator locator) {
+            PAPAYA.registerDefault(locator, method.getName());
+        }
+        return result;
+    }
+
     @Override
     protected LocatorSupplier createSupplier(Method method, SelectorSource source, String finalSelector,
                                              PostfixLocator postfix, Object... args) {
         Strategy strategy = strategy(source.annotation(), finalSelector);
-        return new LocatorSupplier() {
-            @Override
-            public Locator apply(Page page) {
-                if (page == null) {
-                    throw new IllegalArgumentException("PPU Engine Fault: Page cannot be null when calling " + method.getName());
-                }
-                Locator locator = strategy.locate().apply(page);
-                return postfix == null ? locator : postfix.apply(locator);
-            }
-
-            @Override
-            public String getVariableName() {
-                return displayName(method, source);
-            }
-
-            @Override
-            public String getSelectorValue() {
-                return strategy.description() + (postfix == null ? "" : " -> " + LocatorExtractor.extractLocator(postfix));
-            }
-        };
+        return new MetaSupplier(method.getName(), strategy, postfix,
+                displayName(method, source), telemetryKey(method, source));
     }
 
     /**
      * {@link LocatorSupplier}: returned as is.
-     * {@link PapayaLocator}: the same supplier applied to {@link Papaya#page()} now, wrapped with its name and selector.
+     * {@link Locator}: the same supplier applied to {@code PAPAYA.page()} now; the real locator is registered
+     * (name, key, selector) and returned unchanged.
      */
     @Override
     protected Object toReturnValue(Method method, LocatorSupplier supplier) {
@@ -113,12 +110,49 @@ public class PlaywrightHandler extends AbstractInvocationHandler<Locator, Locato
         if (type == LocatorSupplier.class) {
             return supplier;
         }
-        if (type == PapayaLocator.class) {
-            return PapayaLocators.wrap(supplier.apply(Papaya.page()),
-                    supplier.getVariableName(), supplier.getSelectorValue());
+        if (type == Locator.class) {
+            MetaSupplier meta = (MetaSupplier) supplier;
+            return PAPAYA.registerLocator(meta.apply(PAPAYA.page()),
+                    meta.getVariableName(), meta.key(), meta.getSelectorValue());
         }
         throw new IllegalStateException("PPI Violation: method [" + method.getName() + "] returns "
-                + type.getSimpleName() + ". Expected LocatorSupplier or PapayaLocator.");
+                + type.getSimpleName() + ". Expected LocatorSupplier or Locator.");
+    }
+
+    /**
+     * The telemetry key the value came from: {@code ""} = the method name (none if the annotation allows
+     * "no value", like {@code @ByRole}), {@code "$..."} = literal, so no key; else the value itself.
+     */
+    private static String telemetryKey(Method method, SelectorSource source) {
+        String value = source.value();
+        if (value.isEmpty()) {
+            return source.emptyMeansNoValue() ? null : method.getName();
+        }
+        return value.startsWith("$") ? null : value;
+    }
+
+    /** The supplier of one page-method call; also carries the telemetry key for the registry. */
+    private record MetaSupplier(String methodName, Strategy strategy, PostfixLocator postfix,
+                                String name, String key) implements LocatorSupplier {
+
+        @Override
+        public Locator apply(Page page) {
+            if (page == null) {
+                throw new IllegalArgumentException("PPU Engine Fault: Page cannot be null when calling " + methodName);
+            }
+            Locator locator = strategy.locate().apply(page);
+            return postfix == null ? locator : postfix.apply(locator);
+        }
+
+        @Override
+        public String getVariableName() {
+            return name;
+        }
+
+        @Override
+        public String getSelectorValue() {
+            return strategy.description() + (postfix == null ? "" : " -> " + LocatorExtractor.extractLocator(postfix));
+        }
     }
 
     @Override

@@ -1,18 +1,24 @@
 ## 0.6.0
 
 ### Added
-- Playwright: `PapayaLocator` — a page method can return a real `Locator` bound to the current page,
-  with `getName()` and `getSelector()` (the same data as `LocatorSupplier`). Built exactly like
-  `LocatorSupplier` (`@Sensor`, `@By...`, `@Param`, `PostfixLocator`, stages). Chained calls return
-  `PapayaLocator`; `PapayaLocator` arguments work in `and`, `or`, `filter(has/hasNot)`, `dragTo`.
-- `Papaya.setPageProvider(Supplier<Page>)`, `Papaya.clearPageProvider()` and `Papaya.page()`: the provider
-  is called on every page-method call (thread-safe; use a `ThreadLocal<Page>` for parallel tests).
-  No provider (or a `null` provider) → `PageProviderMissingException`; the provider returns `null` →
-  `PageMissingException`.
-- `default` methods in page interfaces can compose `PapayaLocator` methods (e.g. `row(0)`).
+- Playwright: besides `LocatorSupplier` (unchanged), a page method can now also return the real Playwright
+  `Locator` for the current page, built exactly like `LocatorSupplier` (`@Sensor`, `@By...`, `@Param`, `PostfixLocator`, stages). It works everywhere Playwright
+  takes a `Locator`: `assertThat(...)`, `locator(...)`, `filter(has/hasNot)`, `and`, `or`, `dragTo`.
+- `PlaywrightPapaya.PAPAYA` (`import static com.hhrzc.papaya.ppi.core.PlaywrightPapaya.PAPAYA`):
+  `setPageProvider(Supplier<Page>)`, `clearPageProvider()` and `page()`. The provider is called on every
+  page-method call (thread-safe; use a `ThreadLocal<Page>` for parallel tests). No provider (or a `null`
+  provider) → `PageProviderMissingException`; the provider returns `null` → `PageMissingException`
+  (both are `IllegalStateException`s).
+- `PAPAYA.nameOf(locator)`, `keyOf(locator)`, `selectorOf(locator)` for logs and reports: the name
+  (`@Sensor(name)` / description, else the method name), the telemetry key (`null` for `$literal`) and the
+  resolved selector (after `{param}` and stages). Unknown locators: `nameOf` = `toString()`, the others `null`.
+  Locators are remembered by identity and weakly (garbage-collected locators are dropped).
+- ppi-core: `Papaya<T>`, the driver-independent base of `PlaywrightPapaya`, and `IdentityWeakMap`.
+- `default` methods in page interfaces run their own body and can compose other page methods
+  (e.g. `row(0).locator("a")`). A new `Locator` they return is registered with the method name.
 
 ### Changed
-- A Playwright page method with a return type other than `LocatorSupplier` / `PapayaLocator`
+- A Playwright page method with a return type other than `LocatorSupplier` / `Locator`
   now fails with a clear error instead of a `ClassCastException`.
 
 ## 0.5.0
