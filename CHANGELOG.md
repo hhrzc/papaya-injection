@@ -1,3 +1,20 @@
+## 0.6.0
+
+### Added
+- Playwright: `PapayaLocator` — a page method can return a real `Locator` bound to the current page,
+  with `getName()` and `getSelector()` (the same data as `LocatorSupplier`). Built exactly like
+  `LocatorSupplier` (`@Sensor`, `@By...`, `@Param`, `PostfixLocator`, stages). Chained calls return
+  `PapayaLocator`; `PapayaLocator` arguments work in `and`, `or`, `filter(has/hasNot)`, `dragTo`.
+- `Papaya.setPageProvider(Supplier<Page>)`, `Papaya.clearPageProvider()` and `Papaya.page()`: the provider
+  is called on every page-method call (thread-safe; use a `ThreadLocal<Page>` for parallel tests).
+  No provider (or a `null` provider) → `PageProviderMissingException`; the provider returns `null` →
+  `PageMissingException`.
+- `default` methods in page interfaces can compose `PapayaLocator` methods (e.g. `row(0)`).
+
+### Changed
+- A Playwright page method with a return type other than `LocatorSupplier` / `PapayaLocator`
+  now fails with a clear error instead of a `ClassCastException`.
+
 ## 0.5.0
 
 ### Added

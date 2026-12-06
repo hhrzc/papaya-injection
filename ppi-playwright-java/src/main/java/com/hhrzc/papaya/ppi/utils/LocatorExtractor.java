@@ -44,7 +44,8 @@ public final class LocatorExtractor {
         }
     }
 
-    private static String formatArgs(Object ... args) {
+    /** Arguments as readable text: strings quoted, the rest by {@code String.valueOf}. */
+    public static String formatArgs(Object ... args) {
         if (args == null) return "";
         return Arrays.stream(args)
                 .map(a -> a instanceof String s ? "\"" + s + "\"" : String.valueOf(a))

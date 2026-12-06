@@ -21,6 +21,7 @@ dependencies {
     api project(':ppi-core')
     api project(":common-invocation-handler")
     compileOnly "com.microsoft.playwright:playwright:${playwrightVersion}"
+    compileOnlyApi 'org.jetbrains:annotations:24.1.0'   // @NotNull: compile-time only, no runtime dependency
     testImplementation "com.microsoft.playwright:playwright:${playwrightVersion}"
     testImplementation platform("org.junit:junit-bom:${junitBomVersion}")
     testImplementation "org.mockito:mockito-core:${mockitoVersion}"

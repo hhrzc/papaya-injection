@@ -96,7 +96,16 @@ public abstract class AbstractInvocationHandler<L, S extends DataSupplier, P ext
             }
         }
 
-        return createSupplier(method, source, finalSelector, postfix, args);
+        return toReturnValue(method, createSupplier(method, source, finalSelector, postfix, args));
+    }
+
+    /**
+     * Turns the built supplier into the value the page method returns.
+     * By default the supplier itself; a handler may return something else for some return types
+     * (e.g. a locator already bound to the current page), or reject a return type it does not support.
+     */
+    protected Object toReturnValue(Method method, S supplier) {
+        return supplier;
     }
 
     /**

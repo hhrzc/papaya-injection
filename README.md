@@ -34,13 +34,13 @@ You only need to depend on the module(s) that match your stack — e.g. just `pp
 Add whichever module(s) you need. For example, Playwright with Spring:
 
 ```groovy
-implementation("io.github.hhrzc:ppi-playwright-spring:0.5.0")
+implementation("io.github.hhrzc:ppi-playwright-spring:0.6.0")
 ```
 
 Or plain Selenium, no Spring:
 
 ```groovy
-implementation("io.github.hhrzc:ppi-selenium-java:0.5.0")
+implementation("io.github.hhrzc:ppi-selenium-java:0.6.0")
 ```
 
 Maven:
@@ -49,7 +49,7 @@ Maven:
 <dependency>
     <groupId>io.github.hhrzc</groupId>
     <artifactId>ppi-playwright-spring</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0</version>
 </dependency>
 ```
 
@@ -191,7 +191,7 @@ public class LoginPageAction{
 1) add the dependency:
 
 ```groovy
-implementation("io.github.hhrzc:ppi-selenium-java:0.5.0")
+implementation("io.github.hhrzc:ppi-selenium-java:0.6.0")
 ```
 
 Maven:
@@ -200,7 +200,7 @@ Maven:
 <dependency>
     <groupId>io.github.hhrzc</groupId>
     <artifactId>ppi-selenium-java</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0</version>
 </dependency>
 ```
 
@@ -318,6 +318,49 @@ makes, so `locator -> locator.nth(1)` becomes `nth(1)` in Playwright, and
 `e -> e.findElement(By.xpath(...))` becomes `By.xpath: ...` in Selenium.
 This works for simple call chains. If the postfix contains logic that depends on results
 (for example `count()` or `isDisplayed()`), it is described as `custom`.
+
+## PapayaLocator: a Locator bound to the current page (Playwright, 0.6.0)
+
+A page method can return `PapayaLocator` instead of `LocatorSupplier`. It is a real Playwright
+`Locator` for the current test's page, so you call Playwright directly — no `.apply(page)`:
+
+```java
+// once, e.g. in a base test (for parallel tests use a ThreadLocal<Page>: Papaya.setPageProvider(PAGE::get))
+Papaya.setPageProvider(() -> page);
+```
+
+```java
+@Telemetry("home-page.telemetry")
+public interface HomePage {
+
+    @Sensor("search-query")
+    PapayaLocator searchQuery();
+
+    @ByRole(role = AriaRole.LISTITEM)
+    PapayaLocator row(PostfixLocator postfix);
+
+    // default methods run their own body and can compose other page methods
+    default PapayaLocator row(int index) {
+        return row(l -> l.nth(index));
+    }
+}
+```
+
+```java
+homePage.searchQuery().fill("papaya");
+homePage.row(0).locator("a").click();
+
+homePage.searchQuery().getName();      // "searchQuery" (or @Sensor(name) / description)
+homePage.searchQuery().getSelector();  // "input#search" — after {param} and stage resolution
+```
+
+- The page is taken from `Papaya.page()` **each time the method is called**. No provider →
+  `PageProviderMissingException`; the provider returns `null` → `PageMissingException`.
+  `setPageProvider(null)` is rejected; use `Papaya.clearPageProvider()` after a test.
+- Chained calls (`first()`, `nth()`, `locator(...)`, `filter(...)`, `getBy...`) return `PapayaLocator` too.
+- A `PapayaLocator` can be passed anywhere Playwright takes a `Locator` (`and`, `or`, `filter(has)`, `dragTo` ...).
+- **Never store a `PapayaLocator` or a `Page` in a field** — call the page method where you need the element.
+- `LocatorSupplier` works as before. Any other return type fails with a clear error.
 
 ## Stages (different selectors per environment)
 

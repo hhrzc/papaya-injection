@@ -8,6 +8,7 @@ import com.hhrzc.papaya.ppi.exceptions.ParamAnnotationMissingException;
 import com.hhrzc.papaya.ppi.exceptions.SelectorMismatchKeyException;
 import com.hhrzc.papaya.ppi.exceptions.UnexpectedParameterException;
 import com.hhrzc.papaya.ppi.model.LocatorSupplier;
+import com.hhrzc.papaya.ppi.model.PapayaLocator;
 import com.hhrzc.papaya.ppi.model.PostfixLocator;
 import com.hhrzc.papaya.ppi.playwright.annotations.ByAltText;
 import com.hhrzc.papaya.ppi.playwright.annotations.ByAttribute;
@@ -102,6 +103,24 @@ public class PlaywrightHandler extends AbstractInvocationHandler<Locator, Locato
         };
     }
 
+    /**
+     * {@link LocatorSupplier}: returned as is.
+     * {@link PapayaLocator}: the same supplier applied to {@link Papaya#page()} now, wrapped with its name and selector.
+     */
+    @Override
+    protected Object toReturnValue(Method method, LocatorSupplier supplier) {
+        Class<?> type = method.getReturnType();
+        if (type == LocatorSupplier.class) {
+            return supplier;
+        }
+        if (type == PapayaLocator.class) {
+            return PapayaLocators.wrap(supplier.apply(Papaya.page()),
+                    supplier.getVariableName(), supplier.getSelectorValue());
+        }
+        throw new IllegalStateException("PPI Violation: method [" + method.getName() + "] returns "
+                + type.getSimpleName() + ". Expected LocatorSupplier or PapayaLocator.");
+    }
+
     @Override
     protected Set<Class<? extends Annotation>> supportedAnnotations() {
         return Set.of(Sensor.class, ByText.class, ByLabel.class, ByPlaceholder.class, ByAltText.class,
@@ -121,6 +140,7 @@ public class PlaywrightHandler extends AbstractInvocationHandler<Locator, Locato
         if (annotation instanceof Sensor) {
             return new Strategy(page -> page.locator(value), value);
         }
+        //todo: a fabric
         if (annotation instanceof ByText a) {
             Object text = text(value, a.regex());
             return new Strategy(page -> text instanceof Pattern pattern

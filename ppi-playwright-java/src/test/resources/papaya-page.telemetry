@@ -1,0 +1,4 @@
+search-query=input#search
+row-by-index=//li[{index}]
+submit=button.default
+%dev.submit=button.dev
