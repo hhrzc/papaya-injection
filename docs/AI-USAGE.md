@@ -58,7 +58,7 @@ log.info("Click '{}'", PAPAYA.nameOf(homePage.rowLink(0)));
 - Every abstract page method needs exactly one locating annotation (`@Sensor` or one `@By...`).
 - `{param}` placeholders need a matching `@Param("param")` argument (`String` or `int`).
 - At most one `PostfixLocator` argument per method.
-- For logs and reports use `PAPAYA.nameOf(locator)`, `PAPAYA.keyOf(locator)` (telemetry key, `null` for `$literal`)
+- For logs and reports use `PAPAYA.nameOf(locator)`, `PAPAYA.keyOf(locator)` (telemetry key, or `Page.method` when the selector is not from `.telemetry`)
   and `PAPAYA.selectorOf(locator)` (a description, not necessarily a selector you can pass to `page.locator()`).
   They work for locators returned by page methods (also `default` ones); for any other locator `nameOf` is
   `toString()` and the others are `null`.

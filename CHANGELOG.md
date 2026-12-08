@@ -1,21 +1,23 @@
 ## 0.6.0
 
 ### Added
-- Playwright: besides `LocatorSupplier` (unchanged), a page method can now also return the real Playwright
-  `Locator` for the current page, built exactly like `LocatorSupplier` (`@Sensor`, `@By...`, `@Param`, `PostfixLocator`, stages). It works everywhere Playwright
+-  A page method can now also return the real Playwright `Locator` for the current page, built exactly 
+  like `LocatorSupplier` (`@Sensor`, `@By...`, `@Param`, `PostfixLocator`, stages). It works everywhere Playwright
   takes a `Locator`: `assertThat(...)`, `locator(...)`, `filter(has/hasNot)`, `and`, `or`, `dragTo`.
+  `LocatorSupplier` (unchanged).
 - `PlaywrightPapaya.PAPAYA` (`import static com.hhrzc.papaya.ppi.core.PlaywrightPapaya.PAPAYA`):
   `setPageProvider(Supplier<Page>)`, `clearPageProvider()` and `page()`. The provider is called on every
   page-method call (thread-safe; use a `ThreadLocal<Page>` for parallel tests). No provider (or a `null`
   provider) → `PageProviderMissingException`; the provider returns `null` → `PageMissingException`
   (both are `IllegalStateException`s).
 - `PAPAYA.nameOf(locator)`, `keyOf(locator)`, `selectorOf(locator)` for logs and reports: the name
-  (`@Sensor(name)` / description, else the method name), the telemetry key (`null` for `$literal`) and the
+  (`@Sensor(name)` / description, else the method name), the telemetry key (or `Page.method` when the selector is not from `.telemetry`: `$literal`, getBy annotations
+  without a key, `default` methods; never `null` for a Papaya locator) and the
   resolved selector (after `{param}` and stages). Unknown locators: `nameOf` = `toString()`, the others `null`.
   Locators are remembered by identity and weakly (garbage-collected locators are dropped).
 - ppi-core: `Papaya<T>`, the driver-independent base of `PlaywrightPapaya`, and `IdentityWeakMap`.
 - `default` methods in page interfaces run their own body and can compose other page methods
-  (e.g. `row(0).locator("a")`). A new `Locator` they return is registered with the method name.
+  (e.g. `row(0).locator("a")`). A new `Locator` they return is registered with the method name and the key `Page.method`.
 
 ### Changed
 - A Playwright page method with a return type other than `LocatorSupplier` / `Locator`

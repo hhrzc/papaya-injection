@@ -78,7 +78,7 @@ public final class PlaywrightPapaya extends Papaya<Locator> {
     }
 
     /** Engine only: registers a locator returned by a {@code default} page method, unless already registered. */
-    Locator registerDefault(Locator locator, String name) {
-        return locator == null ? null : registerIfAbsent(locator, name, null, locator.toString());
+    Locator registerDefault(Locator locator, String name, String key) {
+        return locator == null ? null : registerIfAbsent(locator, name, key, locator.toString());
     }
 }

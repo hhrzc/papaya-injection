@@ -44,7 +44,11 @@ public abstract class Papaya<T> {
         return meta == null ? String.valueOf(element) : meta.name();
     }
 
-    /** The telemetry key, or {@code null} (literal {@code $...} value, no key, or not registered). */
+    /**
+     * The telemetry key, or {@code Page.method} when the selector is not from .telemetry
+     * ({@code $literal}, a getBy annotation without a key, a {@code default} method).
+     * {@code null} only if the element is not registered.
+     */
     public final String keyOf(T element) {
         Meta meta = registry.get(element);
         return meta == null ? null : meta.key();

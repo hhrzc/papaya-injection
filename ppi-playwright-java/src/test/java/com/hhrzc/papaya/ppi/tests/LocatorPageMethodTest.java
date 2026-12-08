@@ -74,11 +74,11 @@ class LocatorPageMethodTest {
     }
 
     @Test
-    void literal_hasNoKey() {
+    void literal_keyIsPageDotMethod() {
         Locator bold = papayaPage.bold();
 
         Assertions.assertEquals("bold", PAPAYA.nameOf(bold));
-        Assertions.assertNull(PAPAYA.keyOf(bold));
+        Assertions.assertEquals("PapayaPage.bold", PAPAYA.keyOf(bold));
         Assertions.assertEquals("b", PAPAYA.selectorOf(bold));
     }
 
@@ -92,12 +92,13 @@ class LocatorPageMethodTest {
         Locator items = papayaPage.items();
         Assertions.assertSame(all, items);
         Assertions.assertEquals("List item", PAPAYA.nameOf(items));
-        Assertions.assertNull(PAPAYA.keyOf(items));                    // @ByRole without a name
+        Assertions.assertEquals("PapayaPage.items", PAPAYA.keyOf(items));   // @ByRole without a name
         Assertions.assertEquals("getByRole(LISTITEM)", PAPAYA.selectorOf(items));
 
         Locator row = papayaPage.row(1);
         Assertions.assertSame(second, row);
         Assertions.assertEquals("getByRole(LISTITEM) -> nth(1)", PAPAYA.selectorOf(row));
+        Assertions.assertEquals("PapayaPage.item", PAPAYA.keyOf(row));
     }
 
     @Test
@@ -111,6 +112,7 @@ class LocatorPageMethodTest {
 
         Assertions.assertSame(first, row);
         Assertions.assertEquals("item", PAPAYA.nameOf(row));          // not "row" / "firstRow"
+        Assertions.assertEquals("PapayaPage.item", PAPAYA.keyOf(row));
         Assertions.assertEquals("getByRole(LISTITEM) -> nth(0)", PAPAYA.selectorOf(row));
     }
 
@@ -127,8 +129,24 @@ class LocatorPageMethodTest {
 
         Assertions.assertSame(bold, result);
         Assertions.assertEquals("rowBold", PAPAYA.nameOf(result));
-        Assertions.assertNull(PAPAYA.keyOf(result));
+        Assertions.assertEquals("PapayaPage.rowBold", PAPAYA.keyOf(result));
         Assertions.assertEquals(bold.toString(), PAPAYA.selectorOf(result));
+    }
+
+    @Test
+    void everyPapayaLocator_hasAKey() {
+        Locator all = mock(Locator.class);
+        when(page.getByRole(eq(AriaRole.LISTITEM), any(Page.GetByRoleOptions.class))).thenReturn(all);
+        when(all.nth(anyInt())).thenAnswer(i -> {
+            Locator nth = mock(Locator.class);
+            when(nth.locator(anyString())).thenAnswer(j -> mock(Locator.class));
+            return nth;
+        });
+
+        for (Locator locator : new Locator[]{papayaPage.searchQuery(), papayaPage.rowByIndex(1), papayaPage.submit(),
+                papayaPage.bold(), papayaPage.items(), papayaPage.row(1), papayaPage.firstRow(), papayaPage.rowBold(1)}) {
+            Assertions.assertNotNull(PAPAYA.keyOf(locator), PAPAYA.nameOf(locator));
+        }
     }
 
     @Test

@@ -55,6 +55,23 @@ Maven:
 
 > Note: Playwright/Selenium and Spring themselves are `compileOnly` dependencies — add your own version of `com.microsoft.playwright:playwright`, `org.seleniumhq.selenium:selenium-java`, and/or `org.springframework:spring-context` alongside this library.
 
+## What's new in 0.6.0
+
+- **Plain Playwright `Locator` as a return type.** A page method can return the real `Locator` instead of
+  `LocatorSupplier`. The page comes from `PAPAYA.page()` on every call, so there is no `.apply(page)`. The result works
+  with `assertThat`, `and`, `or`, `filter(has)`, `dragTo` and anything else that takes a `Locator`.
+  `LocatorSupplier` works as before.
+- **`PlaywrightPapaya.PAPAYA`:** `setPageProvider(...)` / `clearPageProvider()` and `page()` (thread-safe; use a
+  `ThreadLocal<Page>` for parallel tests).
+- **Names, keys and selectors for logs and reports:** `PAPAYA.nameOf(locator)`, `PAPAYA.keyOf(locator)`,
+  `PAPAYA.selectorOf(locator)`. `keyOf` is the telemetry key, or `Page.method` when the selector is not from
+  `.telemetry`.
+- **`default` methods** in page interfaces can build on other page methods (e.g. `row(0).locator("a")`).
+- A wrong return type now fails with a clear error.
+
+See [`Locator` as a return type](#locator-as-a-return-type-playwright-060) for details, and
+[CHANGELOG](CHANGELOG.md) for the full list.
+
 ## Core Features & Usage Examples 
 
 A simple definition: Define selector directly in the `@Telemetry` annotation.
@@ -183,6 +200,63 @@ public class LoginPageAction{
 }
 ```
 
+
+### Plain `Locator` instead of `LocatorSupplier` (Playwright, 0.6.0)
+
+The same `LoginPage`, but the methods return the real Playwright `Locator`. There is no `.apply(page)`: Papaya
+takes the page from the page provider each time a method is called.
+
+```java
+@Telemetry("main_pages/login_page.telemetry")      // button.sign-in=//button[name='SignIn']
+public interface LoginPage {
+
+    @Sensor(value = "button.sign-in", name = "Sign In button")
+    Locator signInButton();
+
+    @Sensor("$//button[@name='{name}']")
+    Locator buttonByName(@Param("name") String name);
+
+    @ByLabel("$Username")
+    Locator username();
+
+    @Sensor("$button[class*='{btnName}']")
+    Locator buttonByClass(@Param("btnName") String classAttr, PostfixLocator postfix);
+
+    default Locator secondButton(String classAttr) {  // default methods can use other page methods
+        return buttonByClass(classAttr, locator -> locator.nth(1));
+    }
+}
+```
+
+```java
+import static com.hhrzc.papaya.ppi.core.PlaywrightPapaya.PAPAYA;
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+public class LoginPageAction {
+
+    private final LoginPage loginPage = LocatorIgniter.ignite(LoginPage.class);
+
+    public LoginPageAction(Page page) {
+        PAPAYA.setPageProvider(() -> page);           // once; in parallel tests use a ThreadLocal<Page>: PAGE::get
+    }
+
+    public void doLogin(String user) {
+        loginPage.username().fill(user);
+        loginPage.signInButton().click();             // a real Locator, no .apply(page)
+        assertThat(loginPage.buttonByName("Logout")).isVisible();
+
+        Locator signIn = loginPage.signInButton();
+        PAPAYA.nameOf(signIn);                        // "Sign In button"
+        PAPAYA.keyOf(signIn);                         // "button.sign-in"
+        PAPAYA.selectorOf(signIn);                    // "//button[name='SignIn']"
+        PAPAYA.keyOf(loginPage.username());           // "LoginPage.username" ($literal: no .telemetry key)
+        PAPAYA.keyOf(loginPage.secondButton("btn"));  // "LoginPage.buttonByClass" (returns buttonByClass's locator)
+    }
+}
+```
+
+Do not keep the returned `Locator` (or the `Page`) in a field. Call the page method each time you need the element.
+More: [`Locator` as a return type](#locator-as-a-return-type-playwright-060).
 
 ## Quick start
 
@@ -371,7 +445,7 @@ assertThat(homePage.row(1)).hasText("Papaya");
 
 Locator search = homePage.searchQuery();
 log.info("Fill '{}'", PAPAYA.nameOf(search));  // "searchQuery" (or @Sensor(name) / description)
-PAPAYA.keyOf(search);                          // "search-query" (null for "$literal" values)
+PAPAYA.keyOf(search);                          // "search-query" (or "HomePage.searchQuery" when not from .telemetry)
 PAPAYA.selectorOf(search);                     // "input#search", after {param} and stage resolution
 ```
 
@@ -381,9 +455,12 @@ PAPAYA.selectorOf(search);                     // "input#search", after {param} 
 - `nameOf` / `keyOf` / `selectorOf` are for logs and reports. Papaya remembers each returned locator
   (by identity, weakly: the entry disappears when the locator is garbage-collected). A locator
   Papaya didn't return gives `nameOf` = `toString()` and `keyOf` / `selectorOf` = `null`.
+  `keyOf` is the telemetry key, or `Page.method` (e.g. `HomePage.rowLink`) when the selector is not from
+  `.telemetry`: `$literal` values, getBy annotations without a key, `default` methods. It is never `null`
+  for a locator Papaya returned.
   Locators you derive yourself (`first()`, `locator(...)`, ...) are new objects and are not registered.
 - A `default` method that returns a `Locator` Papaya doesn't know yet (e.g. `rowLink` above) is registered
-  with its method name; one that just returns another page method's locator (e.g. `row(int)`) keeps that entry.
+  with its method name and the key `Page.method`; one that just returns another page method's locator (e.g. `row(int)`) keeps that entry.
 - **Never store a `Locator` or a `Page` in a field**: call the page method where you need the element.
 - `LocatorSupplier` works exactly as before and doesn't need a page provider; its name and selector
   come from `getVariableName()` / `getSelectorValue()`. Any other return type fails with a clear error.

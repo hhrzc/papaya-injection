@@ -79,14 +79,14 @@ public class PlaywrightHandler extends AbstractInvocationHandler<Locator, Locato
 
 
     /**
-     * {@code default} methods run their own body; a {@link Locator} they return is registered by the method name,
-     * unless it is already registered (e.g. it comes straight from another page method).
+     * {@code default} methods run their own body; a {@link Locator} they return is registered by the method name
+     * (key {@code Page.method}), unless it is already registered (e.g. it comes straight from another page method).
      */
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         Object result = super.invoke(proxy, method, args);
         if (method.isDefault() && result instanceof Locator locator) {
-            PAPAYA.registerDefault(locator, method.getName());
+            PAPAYA.registerDefault(locator, method.getName(), fallbackKey(method));
         }
         return result;
     }
@@ -120,15 +120,21 @@ public class PlaywrightHandler extends AbstractInvocationHandler<Locator, Locato
     }
 
     /**
-     * The telemetry key the value came from: {@code ""} = the method name (none if the annotation allows
-     * "no value", like {@code @ByRole}), {@code "$..."} = literal, so no key; else the value itself.
+     * The telemetry key the value came from: {@code ""} = the method name (for annotations that allow
+     * "no value", like {@code @ByRole}: {@link #fallbackKey}), {@code "$..."} = literal ({@link #fallbackKey});
+     * else the value itself. Never {@code null}.
      */
     private static String telemetryKey(Method method, SelectorSource source) {
         String value = source.value();
         if (value.isEmpty()) {
-            return source.emptyMeansNoValue() ? null : method.getName();
+            return source.emptyMeansNoValue() ? fallbackKey(method) : method.getName();
         }
-        return value.startsWith("$") ? null : value;
+        return value.startsWith("$") ? fallbackKey(method) : value;
+    }
+
+    /** The key used when the selector is not from .telemetry: {@code <PageInterfaceSimpleName>.<methodName>}. */
+    private static String fallbackKey(Method method) {
+        return method.getDeclaringClass().getSimpleName() + "." + method.getName();
     }
 
     /** The supplier of one page-method call; also carries the telemetry key for the registry. */
